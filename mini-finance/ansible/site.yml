@@ -1,0 +1,58 @@
+- name: Install Nginx
+  hosts: web
+  become: yes
+  tasks:
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Ensure nginx is running
+      service:
+        name: nginx
+        state: started
+        enabled: true
+
+- name: Clone Mini-Finance Site
+  hosts: web
+  tasks:
+    - name: Clone repo
+      git:
+        repo: https://github.com/pravinmishraaws/mini_finance.git
+        dest: /tmp/mini-finance
+
+- name: Deploy to Nginx & Verify
+  hosts: web
+  become: yes
+  tasks:
+    - name: Find existing files in web root
+      find:
+        paths: /var/www/html/
+      register: web_root_files
+
+    - name: Delete existing files in web root
+      file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ web_root_files.files }}"
+
+    - name: Copy files to web root
+      copy:
+        src: /tmp/mini-finance/
+        dest: /var/www/html/
+        owner: www-data
+        group: www-data
+        remote_src: yes
+
+    - name: Verify website using uri
+      uri:
+        url: http://localhost/index.html
+        return_content: yes
+        status_code: 200
+      register: web_content
+
+    - name: Reload Nginx
+      service:
+        name: nginx
+        state: reloaded
